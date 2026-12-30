@@ -1,3 +1,4 @@
+import { Robot } from "./src/robot";
 import assert from "node:assert/strict";
 import { Game, idle } from "./src/game";
 import { Mutator, mapping, pairs, random } from "./src/rules";
@@ -130,3 +131,37 @@ for (let d = 0; d <= 2; d++)
     assert.equal(g.completed, 6);
   }
 console.log("Campaign passed");
+// The body should hold its launch heading under alternating lateral corrections.
+// Movement input still has to change the trajectory during the jump.
+for (const fps of [24, 30, 60, 120]) {
+  const actor = new Robot();
+  const simulation = new Game(1838);
+  let heading = 0,
+    changes = 0,
+    maxKnee = 0,
+    airborne = 0;
+  for (let frame = 0; frame < fps * 1.25; frame++) {
+    const jump = frame === Math.floor(fps * 0.22);
+    const steer = Math.floor((frame * 8) / fps) % 2 ? 1 : -1;
+    for (let sub = 0; sub < 120 / fps; sub++)
+      simulation.tick(1 / 120, {
+        ...idle(),
+        jump: jump && sub === 0,
+        x: simulation.ground < 0 ? steer : 0,
+        z: 1,
+      });
+    actor.animate(simulation, frame / fps, 1 / fps);
+    if (simulation.ground >= 0) heading = actor.root.rotation.y;
+    else {
+      airborne++;
+      assert.equal(actor.root.rotation.y, heading);
+      assert.equal(actor.root.rotation.z, 0);
+      if (Math.abs(simulation.vx) > 1) changes++;
+      maxKnee = Math.max(maxKnee, ...actor.knees.map((k) => k.rotation.x));
+    }
+  }
+  assert(airborne > fps * 0.6 && changes > 0 && maxKnee > 0.9);
+}
+console.log(
+  "Air steering, jump heading and knee animation passed at 24, 30, 60 and 120 FPS",
+);

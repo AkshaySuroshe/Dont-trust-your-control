@@ -92,6 +92,8 @@ export class View {
   turn = 0;
   tilt = 1;
   follow = 0;
+  trackX = 0;
+  trackY = 0;
   lastZ = -100;
   lastBlast = -1;
   constructor() {
@@ -264,8 +266,17 @@ export class View {
     this.lastZ = g.z;
     const ease = (rate: number) => (snap ? 1 : 1 - Math.exp(-rate * dt));
     this.tilt += (g.sign - this.tilt) * ease(6);
-    this.follow +=
-      (clamp(g.y, -2.8, 12.8) - this.follow) * ease(g.lift >= 0 ? 15 : 10);
+    // A two-stage follow filters small steering taps and eases through touchdown.
+    this.trackX += (g.x - this.trackX) * ease(12);
+    if (g.lift >= 0) {
+      // Keep the camera midway between both floors as the player's up axis changes.
+      this.tilt = Math.cos(this.bot.root.rotation.z);
+      this.trackY = this.follow = g.y;
+    } else {
+      this.trackY += (clamp(g.y, -2.8, 12.8) - this.trackY) * ease(9);
+      this.follow += (this.trackY - this.follow) * ease(9);
+    }
+    const centerX = this.trackX * 0.8 + g.x * 0.2;
     this.turn += ((g.rules.has(11) ? 0.73 : 0) - this.turn) * ease(3.2);
     this.orbit *= Math.exp(-dt * 1.81);
     const orbit = clamp(this.turn + this.orbit, -1.04, 1.04);
@@ -278,7 +289,7 @@ export class View {
       if (["tunnel", "pendulum", "crusher"].includes(p.kind)) {
         this.tiles[0][p.id].stuff.visible = g.z <= p.z + 0.83 || g.z > p.z + 9;
       }
-    const x = clamp(g.x + Math.sin(orbit) * back, -12.5, 12.5);
+    const x = clamp(centerX + Math.sin(orbit) * back, -12.5, 12.5);
     let cy = focus + this.tilt * (3.52 + this.pitch);
     if (g.level === 1) cy = clamp(cy, 2.45, 7.55);
     c.position.set(
@@ -286,7 +297,7 @@ export class View {
       Math.max(1.68, cy) + Math.sin(t * 70) * shake,
       -g.z + Math.cos(orbit) * back,
     );
-    look.set(g.x, focus, -g.z - 2.3);
+    look.set(centerX, focus, -g.z - 2.3);
     c.lookAt(look);
     c.rotateZ(this.turn * 0.14 + Math.sin(this.tilt * Math.PI) * 0.18);
     c.fov = 60 + (g.dash > 0 ? g.dash * 38 : 0);
